@@ -1,0 +1,193 @@
+*********************************************************************
+*    PROGRAM:     CLMADJ30                                          *
+*    DATE:        2025-02-03                                        *
+*    PROGRAMMER:  TRAINING                                          *
+*    REMARKS:     MEDICAL NECESSITY AND POLICY COMPLIANCE CHECK     *
+*                 - CHECK IF DIAGNOSIS CODE IN ALLOWED CODES        *
+*                 - CHECK IF PRIOR AUTHORIZATION IS REQUIRED        *
+*                 - VERIFY AUTHORIZATION EXISTS IF REQUIRED         *
+*                 RULE: SERVICES MUST BE APPROPRIATE AND AUTHORIZED *
+*********************************************************************
+
+RESOURCES
+    DATAVIEW CLM-ALLOWCD
+    DATAVIEW CLM-AUTH
+
+PARAMETER CLMPARM SOURCE CLMPARM
+
+WORKING DATA
+
+DEFINE WS-LOCAL
+    FIELD WS-COMPLIANCE-ERROR   X   1   VALUE 'N'
+    FIELD WS-ERROR-REASON       X  24   VALUE SPACES
+    FIELD WS-CODE-FOUND         X   1   VALUE 'N'
+    FIELD WS-AUTH-REQUIRED      X   1   VALUE 'N'
+    FIELD WS-AUTH-FOUND         X   1   VALUE 'N'
+    FIELD WS-SERVICE-DATE       N   8   VALUE 0
+
+PROCEDURE
+
+    DO INITIALIZE
+    DO CHECK-DIAGNOSIS-CODE
+    
+    IF WS-COMPLIANCE-ERROR = 'N'
+        DO CHECK-AUTHORIZATION
+    ENDIF
+    
+    DO SET-RESULTS
+    
+    RETURN
+
+INITIALIZE.
+    
+    SET WS-COMPLIANCE-ERROR = 'N'
+    SET WS-ERROR-REASON     = SPACES
+    SET WS-CODE-FOUND       = 'N'
+    SET WS-AUTH-REQUIRED    = 'N'
+    SET WS-AUTH-FOUND       = 'N'
+    SET WS-SERVICE-DATE     = CLM-SERVICE-DATE
+
+CHECK-DIAGNOSIS-CODE.
+    
+*   Search allowed codes for diagnosis code and plan
+    FOR FIRST CLM-ALLOWCD
+        WHERE CLM-ALLOWCD.DIAGNOSIS-CODE = CLM-DIAGNOSIS-CODE
+          AND CLM-ALLOWCD.PLAN-CODE      = CLM-PLAN-CODE
+        
+        SET WS-CODE-FOUND = 'Y'
+        
+*       Check code coverage flag
+        IF CLM-ALLOWCD.COVERAGE-FLAG NE 'Y'
+            SET WS-COMPLIANCE-ERROR = 'Y'
+            SET WS-ERROR-REASON     = 'CODE NOT COVERED'
+            SET RET-CODE-ALLOWED    = 'N'
+        ELSE
+            SET RET-CODE-ALLOWED = 'Y'
+        ENDIF
+        
+*       Check code effective date
+        IF WS-COMPLIANCE-ERROR = 'N'
+            IF CLM-ALLOWCD.EFFECTIVE-DATE > WS-SERVICE-DATE
+                SET WS-COMPLIANCE-ERROR = 'Y'
+                SET WS-ERROR-REASON     = 'CODE NOT YET EFFECTIVE'
+            ENDIF
+        ENDIF
+        
+*       Check code expiration date
+        IF WS-COMPLIANCE-ERROR = 'N'
+            IF CLM-ALLOWCD.EXPIRATION-DATE > 0
+                IF CLM-ALLOWCD.EXPIRATION-DATE < WS-SERVICE-DATE
+                    SET WS-COMPLIANCE-ERROR = 'Y'
+                    SET WS-ERROR-REASON     = 'CODE EXPIRED'
+                ENDIF
+            ENDIF
+        ENDIF
+        
+*       Check if prior authorization is required
+        IF WS-COMPLIANCE-ERROR = 'N'
+            IF CLM-ALLOWCD.AUTH-REQUIRED-FLAG = 'Y'
+                SET WS-AUTH-REQUIRED  = 'Y'
+                SET RET-AUTH-REQUIRED = 'Y'
+            ELSE
+                SET WS-AUTH-REQUIRED  = 'N'
+                SET RET-AUTH-REQUIRED = 'N'
+            ENDIF
+        ENDIF
+        
+    WHEN NONE
+*       Diagnosis code not found for this plan
+        SET WS-COMPLIANCE-ERROR = 'Y'
+        SET WS-ERROR-REASON     = 'CODE NOT ALLOWED'
+        SET RET-CODE-ALLOWED    = 'N'
+    ENDFOR
+
+CHECK-AUTHORIZATION.
+    
+*   If authorization not required, skip check
+    IF WS-AUTH-REQUIRED = 'N'
+        SET RET-AUTH-FOUND = 'Y'
+    ELSE
+*       Check if auth number provided on claim
+        IF CLM-AUTH-NUMBER NE SPACES
+            DO VERIFY-AUTH-NUMBER
+        ELSE
+            DO SEARCH-BY-PATIENT
+        ENDIF
+    ENDIF
+
+VERIFY-AUTH-NUMBER.
+    
+*   Search for specific authorization number
+    FOR FIRST CLM-AUTH
+        WHERE CLM-AUTH.AUTH-NUMBER = CLM-AUTH-NUMBER
+          AND CLM-AUTH.PATIENT-ID  = CLM-PATIENT-ID
+        
+        DO VALIDATE-AUTHORIZATION
+        
+    WHEN NONE
+        SET WS-COMPLIANCE-ERROR = 'Y'
+        SET WS-ERROR-REASON     = 'AUTH NUMBER NOT FOUND'
+        SET RET-AUTH-FOUND      = 'N'
+    ENDFOR
+
+SEARCH-BY-PATIENT.
+    
+*   Search for any valid authorization for patient
+    SET WS-AUTH-FOUND = 'N'
+    
+    FOR EACH CLM-AUTH
+        WHERE CLM-AUTH.PATIENT-ID     = CLM-PATIENT-ID
+          AND CLM-AUTH.DIAGNOSIS-CODE = CLM-DIAGNOSIS-CODE
+        
+        DO VALIDATE-AUTHORIZATION
+        
+        IF WS-AUTH-FOUND = 'Y'
+            QUIT
+        ENDIF
+    ENDFOR
+    
+    IF WS-AUTH-FOUND = 'N'
+        SET WS-COMPLIANCE-ERROR = 'Y'
+        SET WS-ERROR-REASON     = 'AUTH REQUIRED NOT FOUND'
+        SET RET-AUTH-FOUND      = 'N'
+    ENDIF
+
+VALIDATE-AUTHORIZATION.
+    
+*   Check authorization status
+    IF CLM-AUTH.AUTH-STATUS NE 'ACTIVE'
+        SET WS-AUTH-FOUND = 'N'
+    ELSE
+*       Check service date within auth period
+        IF WS-SERVICE-DATE < CLM-AUTH.AUTH-START-DATE
+            SET WS-AUTH-FOUND = 'N'
+        ELSE
+            IF WS-SERVICE-DATE > CLM-AUTH.AUTH-END-DATE
+                SET WS-AUTH-FOUND = 'N'
+            ELSE
+*               Check if authorized units available
+                IF CLM-AUTH.UNITS-USED >= CLM-AUTH.UNITS-AUTHORIZED
+                    SET WS-AUTH-FOUND = 'N'
+                ELSE
+                    SET WS-AUTH-FOUND  = 'Y'
+                    SET RET-AUTH-FOUND = 'Y'
+                ENDIF
+            ENDIF
+        ENDIF
+    ENDIF
+
+SET-RESULTS.
+    
+*   Set step completion indicator
+    SET CTL-STEP-COMPLETED = 30
+    
+*   Check for compliance errors
+    IF WS-COMPLIANCE-ERROR = 'Y'
+        SET CTL-PROCESS-FLAG = 'D'
+        SET CTL-ERROR-FLAG   = 'Y'
+        SET OUT-STATUS       = 'DENIED'
+        SET OUT-REASON       = WS-ERROR-REASON
+    ELSE
+        SET CTL-PROCESS-FLAG = ' '
+        SET CTL-ERROR-FLAG   = 'N'
+    ENDIF

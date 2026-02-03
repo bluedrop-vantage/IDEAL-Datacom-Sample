@@ -1,0 +1,265 @@
+*********************************************************************
+*    DATACOM/DB TABLE DEFINITIONS AND CA-IDEAL DATAVIEWS             *
+*    FOR CLAIMS ADJUDICATION SYSTEM                                  *
+*********************************************************************
+
+*********************************************************************
+*    DATACOM DATADICTIONARY - TABLE DEFINITIONS                      *
+*********************************************************************
+
+*--------------------------------------------------------------------*
+*    CLM-CLAIMS - EXISTING CLAIMS DATASTORE (DUPLICATE CHECKING)     *
+*--------------------------------------------------------------------*
+TABLE=CLM-CLAIMS
+    DESCRIPTION=CLAIMS HISTORY FOR DUPLICATE DETECTION
+    FIELD=CLAIM-ID,         TYPE=NUM,  LENGTH=10, KEY=1
+    FIELD=PATIENT-ID,       TYPE=NUM,  LENGTH=10, KEY=2
+    FIELD=PROVIDER-ID,      TYPE=NUM,  LENGTH=10
+    FIELD=SERVICE-DATE,     TYPE=NUM,  LENGTH=8
+    FIELD=DIAGNOSIS-CODE,   TYPE=CHAR, LENGTH=10
+    FIELD=PROCEDURE-CODE,   TYPE=CHAR, LENGTH=10
+    FIELD=BILLED-AMOUNT,    TYPE=NUM,  LENGTH=9,  DECIMAL=2
+    FIELD=CLAIM-STATUS,     TYPE=CHAR, LENGTH=10
+    FIELD=PROCESS-DATE,     TYPE=NUM,  LENGTH=8
+    FIELD=REASON-CODE,      TYPE=CHAR, LENGTH=24
+
+*--------------------------------------------------------------------*
+*    CLM-PATIENT - PATIENT MASTER WITH COVERAGE FLAG                 *
+*--------------------------------------------------------------------*
+TABLE=CLM-PATIENT
+    DESCRIPTION=PATIENT MASTER DATA
+    FIELD=PATIENT-ID,           TYPE=NUM,  LENGTH=10, KEY=1
+    FIELD=PATIENT-FNAME,        TYPE=CHAR, LENGTH=25
+    FIELD=PATIENT-LNAME,        TYPE=CHAR, LENGTH=35
+    FIELD=PATIENT-DOB,          TYPE=NUM,  LENGTH=8
+    FIELD=PATIENT-SSN,          TYPE=CHAR, LENGTH=9
+    FIELD=COVERAGE-ACTIVE-FLAG, TYPE=CHAR, LENGTH=1
+    FIELD=COVERAGE-START-DATE,  TYPE=NUM,  LENGTH=8
+    FIELD=COVERAGE-END-DATE,    TYPE=NUM,  LENGTH=8
+    FIELD=PLAN-CODE,            TYPE=CHAR, LENGTH=10
+    FIELD=GROUP-NUMBER,         TYPE=CHAR, LENGTH=15
+
+*--------------------------------------------------------------------*
+*    CLM-PATINS - PATIENT INSURANCE RECORD (BENEFITS)                *
+*--------------------------------------------------------------------*
+TABLE=CLM-PATINS
+    DESCRIPTION=PATIENT INSURANCE BENEFITS RECORD
+    FIELD=PATIENT-ID,       TYPE=NUM,  LENGTH=10, KEY=1
+    FIELD=PLAN-CODE,        TYPE=CHAR, LENGTH=10, KEY=2
+    FIELD=ANNUAL-DEDUCTIBLE,TYPE=NUM,  LENGTH=7,  DECIMAL=2
+    FIELD=DEDUCTIBLE-MET,   TYPE=NUM,  LENGTH=7,  DECIMAL=2
+    FIELD=COPAY-AMOUNT,     TYPE=NUM,  LENGTH=5,  DECIMAL=2
+    FIELD=COINSURANCE-PCT,  TYPE=NUM,  LENGTH=3,  DECIMAL=2
+    FIELD=OOP-MAXIMUM,      TYPE=NUM,  LENGTH=9,  DECIMAL=2
+    FIELD=OOP-MET,          TYPE=NUM,  LENGTH=9,  DECIMAL=2
+    FIELD=IN-NETWORK-FLAG,  TYPE=CHAR, LENGTH=1
+    FIELD=EFF-DATE,         TYPE=NUM,  LENGTH=8
+    FIELD=TERM-DATE,        TYPE=NUM,  LENGTH=8
+
+*--------------------------------------------------------------------*
+*    CLM-ALLOWCD - ALLOWED DIAGNOSIS/PROCEDURE CODES                 *
+*--------------------------------------------------------------------*
+TABLE=CLM-ALLOWCD
+    DESCRIPTION=ALLOWED CODES FOR COVERAGE
+    FIELD=DIAGNOSIS-CODE,     TYPE=CHAR, LENGTH=10, KEY=1
+    FIELD=PLAN-CODE,          TYPE=CHAR, LENGTH=10, KEY=2
+    FIELD=CODE-DESCRIPTION,   TYPE=CHAR, LENGTH=50
+    FIELD=AUTH-REQUIRED-FLAG, TYPE=CHAR, LENGTH=1
+    FIELD=MAX-UNITS-ALLOWED,  TYPE=NUM,  LENGTH=3
+    FIELD=MAX-DAYS-ALLOWED,   TYPE=NUM,  LENGTH=3
+    FIELD=EFFECTIVE-DATE,     TYPE=NUM,  LENGTH=8
+    FIELD=EXPIRATION-DATE,    TYPE=NUM,  LENGTH=8
+    FIELD=COVERAGE-FLAG,      TYPE=CHAR, LENGTH=1
+
+*--------------------------------------------------------------------*
+*    CLM-PROCFEE - PROVIDER CONTRACT RATES AND FEE SCHEDULES         *
+*--------------------------------------------------------------------*
+TABLE=CLM-PROCFEE
+    DESCRIPTION=PROCEDURE FEE SCHEDULE
+    FIELD=PROCEDURE-CODE,   TYPE=CHAR, LENGTH=10, KEY=1
+    FIELD=PROVIDER-TYPE,    TYPE=CHAR, LENGTH=5,  KEY=2
+    FIELD=PLAN-CODE,        TYPE=CHAR, LENGTH=10, KEY=3
+    FIELD=PROC-DESCRIPTION, TYPE=CHAR, LENGTH=50
+    FIELD=CONTRACT-RATE,    TYPE=NUM,  LENGTH=9,  DECIMAL=2
+    FIELD=MAX-ALLOWED-AMT,  TYPE=NUM,  LENGTH=9,  DECIMAL=2
+    FIELD=UNIT-RATE,        TYPE=NUM,  LENGTH=7,  DECIMAL=2
+    FIELD=MODIFIER-1,       TYPE=CHAR, LENGTH=2
+    FIELD=MODIFIER-1-PCT,   TYPE=NUM,  LENGTH=3,  DECIMAL=2
+    FIELD=EFFECTIVE-DATE,   TYPE=NUM,  LENGTH=8
+    FIELD=EXPIRATION-DATE,  TYPE=NUM,  LENGTH=8
+
+*--------------------------------------------------------------------*
+*    CLM-AUTH - PRIOR AUTHORIZATION RECORDS                          *
+*--------------------------------------------------------------------*
+TABLE=CLM-AUTH
+    DESCRIPTION=PRIOR AUTHORIZATION RECORDS
+    FIELD=AUTH-NUMBER,       TYPE=CHAR, LENGTH=15, KEY=1
+    FIELD=PATIENT-ID,        TYPE=NUM,  LENGTH=10, KEY=2
+    FIELD=DIAGNOSIS-CODE,    TYPE=CHAR, LENGTH=10
+    FIELD=PROCEDURE-CODE,    TYPE=CHAR, LENGTH=10
+    FIELD=PROVIDER-ID,       TYPE=NUM,  LENGTH=10
+    FIELD=AUTH-START-DATE,   TYPE=NUM,  LENGTH=8
+    FIELD=AUTH-END-DATE,     TYPE=NUM,  LENGTH=8
+    FIELD=UNITS-AUTHORIZED,  TYPE=NUM,  LENGTH=3
+    FIELD=UNITS-USED,        TYPE=NUM,  LENGTH=3
+    FIELD=AUTH-STATUS,       TYPE=CHAR, LENGTH=10
+
+
+*********************************************************************
+*    CA-IDEAL DATAVIEW DEFINITIONS                                   *
+*********************************************************************
+
+CLM-CLAIMS. DATAVIEW FOR CLAIMS HISTORY
+
+IDENTIFICATION
+    DATAVIEW NAME   CLM-CLAIMS
+    SOURCE          DATACOM
+    TABLE           CLM-CLAIMS
+.
+
+DATAVIEW.
+
+DEFINE CLM-CLAIMS DATAVIEW FROM CLM-CLAIMS TABLE
+    FIELD CLAIM-ID           N  10
+    FIELD PATIENT-ID         N  10
+    FIELD PROVIDER-ID        N  10
+    FIELD SERVICE-DATE       N   8
+    FIELD DIAGNOSIS-CODE     X  10
+    FIELD PROCEDURE-CODE     X  10
+    FIELD BILLED-AMOUNT      N   9.2
+    FIELD CLAIM-STATUS       X  10
+    FIELD PROCESS-DATE       N   8
+    FIELD REASON-CODE        X  24
+
+KEY IS CLAIM-ID PATIENT-ID
+
+*--------------------------------------------------------------------*
+
+CLM-PATIENT. DATAVIEW FOR PATIENT MASTER
+
+IDENTIFICATION
+    DATAVIEW NAME   CLM-PATIENT
+    SOURCE          DATACOM
+    TABLE           CLM-PATIENT
+.
+
+DATAVIEW.
+
+DEFINE CLM-PATIENT DATAVIEW FROM CLM-PATIENT TABLE
+    FIELD PATIENT-ID           N  10
+    FIELD PATIENT-FNAME        X  25
+    FIELD PATIENT-LNAME        X  35
+    FIELD PATIENT-DOB          N   8
+    FIELD PATIENT-SSN          X   9
+    FIELD COVERAGE-ACTIVE-FLAG X   1
+    FIELD COVERAGE-START-DATE  N   8
+    FIELD COVERAGE-END-DATE    N   8
+    FIELD PLAN-CODE            X  10
+    FIELD GROUP-NUMBER         X  15
+
+KEY IS PATIENT-ID
+
+*--------------------------------------------------------------------*
+
+CLM-PATINS. DATAVIEW FOR PATIENT INSURANCE
+
+IDENTIFICATION
+    DATAVIEW NAME   CLM-PATINS
+    SOURCE          DATACOM
+    TABLE           CLM-PATINS
+.
+
+DATAVIEW.
+
+DEFINE CLM-PATINS DATAVIEW FROM CLM-PATINS TABLE
+    FIELD PATIENT-ID         N  10
+    FIELD PLAN-CODE          X  10
+    FIELD ANNUAL-DEDUCTIBLE  N   7.2
+    FIELD DEDUCTIBLE-MET     N   7.2
+    FIELD COPAY-AMOUNT       N   5.2
+    FIELD COINSURANCE-PCT    N   3.2
+    FIELD OOP-MAXIMUM        N   9.2
+    FIELD OOP-MET            N   9.2
+    FIELD IN-NETWORK-FLAG    X   1
+    FIELD EFF-DATE           N   8
+    FIELD TERM-DATE          N   8
+
+KEY IS PATIENT-ID PLAN-CODE
+
+*--------------------------------------------------------------------*
+
+CLM-ALLOWCD. DATAVIEW FOR ALLOWED CODES
+
+IDENTIFICATION
+    DATAVIEW NAME   CLM-ALLOWCD
+    SOURCE          DATACOM
+    TABLE           CLM-ALLOWCD
+.
+
+DATAVIEW.
+
+DEFINE CLM-ALLOWCD DATAVIEW FROM CLM-ALLOWCD TABLE
+    FIELD DIAGNOSIS-CODE      X  10
+    FIELD PLAN-CODE           X  10
+    FIELD CODE-DESCRIPTION    X  50
+    FIELD AUTH-REQUIRED-FLAG  X   1
+    FIELD MAX-UNITS-ALLOWED   N   3
+    FIELD MAX-DAYS-ALLOWED    N   3
+    FIELD EFFECTIVE-DATE      N   8
+    FIELD EXPIRATION-DATE     N   8
+    FIELD COVERAGE-FLAG       X   1
+
+KEY IS DIAGNOSIS-CODE PLAN-CODE
+
+*--------------------------------------------------------------------*
+
+CLM-PROCFEE. DATAVIEW FOR PROCEDURE FEES
+
+IDENTIFICATION
+    DATAVIEW NAME   CLM-PROCFEE
+    SOURCE          DATACOM
+    TABLE           CLM-PROCFEE
+.
+
+DATAVIEW.
+
+DEFINE CLM-PROCFEE DATAVIEW FROM CLM-PROCFEE TABLE
+    FIELD PROCEDURE-CODE     X  10
+    FIELD PROVIDER-TYPE      X   5
+    FIELD PLAN-CODE          X  10
+    FIELD PROC-DESCRIPTION   X  50
+    FIELD CONTRACT-RATE      N   9.2
+    FIELD MAX-ALLOWED-AMT    N   9.2
+    FIELD UNIT-RATE          N   7.2
+    FIELD MODIFIER-1         X   2
+    FIELD MODIFIER-1-PCT     N   3.2
+    FIELD EFFECTIVE-DATE     N   8
+    FIELD EXPIRATION-DATE    N   8
+
+KEY IS PROCEDURE-CODE PROVIDER-TYPE PLAN-CODE
+
+*--------------------------------------------------------------------*
+
+CLM-AUTH. DATAVIEW FOR AUTHORIZATIONS
+
+IDENTIFICATION
+    DATAVIEW NAME   CLM-AUTH
+    SOURCE          DATACOM
+    TABLE           CLM-AUTH
+.
+
+DATAVIEW.
+
+DEFINE CLM-AUTH DATAVIEW FROM CLM-AUTH TABLE
+    FIELD AUTH-NUMBER        X  15
+    FIELD PATIENT-ID         N  10
+    FIELD DIAGNOSIS-CODE     X  10
+    FIELD PROCEDURE-CODE     X  10
+    FIELD PROVIDER-ID        N  10
+    FIELD AUTH-START-DATE    N   8
+    FIELD AUTH-END-DATE      N   8
+    FIELD UNITS-AUTHORIZED   N   3
+    FIELD UNITS-USED         N   3
+    FIELD AUTH-STATUS        X  10
+
+KEY IS AUTH-NUMBER PATIENT-ID

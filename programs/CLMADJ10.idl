@@ -1,0 +1,152 @@
+*********************************************************************
+*    PROGRAM:     CLMADJ10                                          *
+*    DATE:        2025-02-03                                        *
+*    PROGRAMMER:  TRAINING                                          *
+*    REMARKS:     DATA ACCURACY AND COMPLETENESS VALIDATION         *
+*                 - VERIFY PATIENT NAME, ID, PROVIDER DETAILS       *
+*                 - VERIFY DATE OF SERVICE AND DIAGNOSIS/PROC CODES *
+*                 - CHECK FOR DUPLICATE CLAIMS IN CLM-CLAIMS        *
+*                 RULE: MISSING OR INCORRECT INFO LEADS TO REJECT   *
+*********************************************************************
+
+RESOURCES
+    DATAVIEW CLM-CLAIMS
+
+PARAMETER CLMPARM SOURCE CLMPARM
+
+WORKING DATA
+
+DEFINE WS-LOCAL
+    FIELD WS-DUPLICATE-FOUND    X   1   VALUE 'N'
+    FIELD WS-VALIDATION-ERROR   X   1   VALUE 'N'
+    FIELD WS-ERROR-REASON       X  24   VALUE SPACES
+
+PROCEDURE
+
+    DO INITIALIZE
+    DO VALIDATE-REQUIRED-FIELDS
+    
+    IF WS-VALIDATION-ERROR = 'N'
+        DO CHECK-DUPLICATES
+    ENDIF
+    
+    DO SET-RESULTS
+    
+    RETURN
+
+INITIALIZE.
+    
+    SET WS-DUPLICATE-FOUND  = 'N'
+    SET WS-VALIDATION-ERROR = 'N'
+    SET WS-ERROR-REASON     = SPACES
+
+VALIDATE-REQUIRED-FIELDS.
+    
+*   Validate patient ID
+    IF CLM-PATIENT-ID = 0
+        SET WS-VALIDATION-ERROR = 'Y'
+        SET WS-ERROR-REASON = 'MISSING PATIENT ID'
+    ENDIF
+    
+*   Validate patient name
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-PATIENT-FNAME = SPACES AND CLM-PATIENT-LNAME = SPACES
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'MISSING PATIENT NAME'
+        ENDIF
+    ENDIF
+    
+*   Validate provider ID
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-PROVIDER-ID = 0
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'MISSING PROVIDER INFO'
+        ENDIF
+    ENDIF
+    
+*   Validate provider name
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-PROVIDER-NAME = SPACES
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'MISSING PROVIDER INFO'
+        ENDIF
+    ENDIF
+    
+*   Validate date of service
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-SERVICE-DATE = 0
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'MISSING SERVICE DATE'
+        ENDIF
+    ENDIF
+    
+*   Validate service date is reasonable
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-SERVICE-DATE < 19000101 OR CLM-SERVICE-DATE > 20991231
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'INVALID SERVICE DATE'
+        ENDIF
+    ENDIF
+    
+*   Validate diagnosis code
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-DIAGNOSIS-CODE = SPACES
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'MISSING DIAGNOSIS CODE'
+        ENDIF
+    ENDIF
+    
+*   Validate procedure code
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-PROCEDURE-CODE = SPACES
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'MISSING PROCEDURE CODE'
+        ENDIF
+    ENDIF
+    
+*   Validate billed amount
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-BILLED-AMOUNT <= 0
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'INVALID BILLED AMOUNT'
+        ENDIF
+    ENDIF
+    
+*   Validate plan code
+    IF WS-VALIDATION-ERROR = 'N'
+        IF CLM-PLAN-CODE = SPACES
+            SET WS-VALIDATION-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'MISSING PLAN CODE'
+        ENDIF
+    ENDIF
+
+CHECK-DUPLICATES.
+    
+*   Search for existing claim with same key fields
+*   (Patient-ID + Provider-ID + Service-Date + Procedure-Code)
+    
+    FOR FIRST CLM-CLAIMS
+        WHERE CLM-CLAIMS.PATIENT-ID     = CLM-PATIENT-ID
+          AND CLM-CLAIMS.PROVIDER-ID    = CLM-PROVIDER-ID
+          AND CLM-CLAIMS.SERVICE-DATE   = CLM-SERVICE-DATE
+          AND CLM-CLAIMS.PROCEDURE-CODE = CLM-PROCEDURE-CODE
+        
+        SET WS-DUPLICATE-FOUND = 'Y'
+        SET WS-ERROR-REASON    = 'DUPLICATE CLAIM FOUND'
+    ENDFOR
+
+SET-RESULTS.
+    
+*   Set step completion indicator
+    SET CTL-STEP-COMPLETED = 10
+    
+*   Check for validation errors or duplicates
+    IF WS-VALIDATION-ERROR = 'Y' OR WS-DUPLICATE-FOUND = 'Y'
+        SET CTL-PROCESS-FLAG = 'D'
+        SET CTL-ERROR-FLAG   = 'Y'
+        SET OUT-STATUS       = 'DENIED'
+        SET OUT-REASON       = WS-ERROR-REASON
+    ELSE
+        SET CTL-PROCESS-FLAG = ' '
+        SET CTL-ERROR-FLAG   = 'N'
+    ENDIF

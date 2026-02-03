@@ -1,0 +1,209 @@
+*********************************************************************
+*    PROGRAM:     CLMADJ20                                          *
+*    DATE:        2025-02-03                                        *
+*    PROGRAMMER:  TRAINING                                          *
+*    REMARKS:     ELIGIBILITY AND BENEFITS VERIFICATION             *
+*                 - CONFIRM PATIENT ACTIVE COVERAGE AT SERVICE DATE *
+*                 - APPLY DEDUCTIBLE, COPAY, COINSURANCE            *
+*                 - CHECK OUT-OF-POCKET MAXIMUMS                    *
+*                 RULE: COVERAGE DETERMINED BY MEMBER PLAN TERMS    *
+*********************************************************************
+
+RESOURCES
+    DATAVIEW CLM-PATIENT
+    DATAVIEW CLM-PATINS
+
+PARAMETER CLMPARM SOURCE CLMPARM
+
+WORKING DATA
+
+DEFINE WS-LOCAL
+    FIELD WS-ELIGIBILITY-ERROR  X   1   VALUE 'N'
+    FIELD WS-ERROR-REASON       X  24   VALUE SPACES
+    FIELD WS-PATIENT-FOUND      X   1   VALUE 'N'
+    FIELD WS-INSURANCE-FOUND    X   1   VALUE 'N'
+    FIELD WS-SERVICE-DATE       N   8   VALUE 0
+    FIELD WS-REMAINING-OOP      N   9.2 VALUE 0
+
+PROCEDURE
+
+    DO INITIALIZE
+    DO CHECK-PATIENT-COVERAGE
+    
+    IF WS-ELIGIBILITY-ERROR = 'N'
+        DO GET-BENEFITS
+    ENDIF
+    
+    IF WS-ELIGIBILITY-ERROR = 'N'
+        DO APPLY-BENEFITS
+    ENDIF
+    
+    DO SET-RESULTS
+    
+    RETURN
+
+INITIALIZE.
+    
+    SET WS-ELIGIBILITY-ERROR = 'N'
+    SET WS-ERROR-REASON      = SPACES
+    SET WS-PATIENT-FOUND     = 'N'
+    SET WS-INSURANCE-FOUND   = 'N'
+    SET WS-SERVICE-DATE      = CLM-SERVICE-DATE
+
+CHECK-PATIENT-COVERAGE.
+    
+*   Read patient master record
+    FOR FIRST CLM-PATIENT
+        WHERE CLM-PATIENT.PATIENT-ID = CLM-PATIENT-ID
+        
+        SET WS-PATIENT-FOUND = 'Y'
+        
+*       Check coverage active flag
+        SET RET-COVERAGE-ACTIVE = CLM-PATIENT.COVERAGE-ACTIVE-FLAG
+        
+        IF RET-COVERAGE-ACTIVE NE 'Y'
+            SET WS-ELIGIBILITY-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'COVERAGE NOT ACTIVE'
+        ENDIF
+        
+*       Check service date within coverage period
+        IF WS-ELIGIBILITY-ERROR = 'N'
+            IF WS-SERVICE-DATE < CLM-PATIENT.COVERAGE-START-DATE
+                SET WS-ELIGIBILITY-ERROR = 'Y'
+                SET WS-ERROR-REASON = 'SERVICE BEFORE COVERAGE'
+            ENDIF
+        ENDIF
+        
+        IF WS-ELIGIBILITY-ERROR = 'N'
+            IF CLM-PATIENT.COVERAGE-END-DATE > 0
+                IF WS-SERVICE-DATE > CLM-PATIENT.COVERAGE-END-DATE
+                    SET WS-ELIGIBILITY-ERROR = 'Y'
+                    SET WS-ERROR-REASON = 'SERVICE AFTER COVERAGE'
+                ENDIF
+            ENDIF
+        ENDIF
+        
+    WHEN NONE
+        SET WS-ELIGIBILITY-ERROR = 'Y'
+        SET WS-ERROR-REASON = 'PATIENT NOT FOUND'
+    ENDFOR
+
+GET-BENEFITS.
+    
+*   Read patient insurance record
+    FOR FIRST CLM-PATINS
+        WHERE CLM-PATINS.PATIENT-ID = CLM-PATIENT-ID
+          AND CLM-PATINS.PLAN-CODE  = CLM-PLAN-CODE
+        
+        SET WS-INSURANCE-FOUND = 'Y'
+        
+*       Store benefits in parameter block
+        SET RET-DEDUCTIBLE      = CLM-PATINS.ANNUAL-DEDUCTIBLE
+        SET RET-DEDUCTIBLE-MET  = CLM-PATINS.DEDUCTIBLE-MET
+        SET RET-COPAY           = CLM-PATINS.COPAY-AMOUNT
+        SET RET-COINSURANCE-PCT = CLM-PATINS.COINSURANCE-PCT
+        SET RET-OOP-MAX         = CLM-PATINS.OOP-MAXIMUM
+        SET RET-OOP-MET         = CLM-PATINS.OOP-MET
+        
+*       Validate insurance effective dates
+        IF CLM-PATINS.EFF-DATE > WS-SERVICE-DATE
+            SET WS-ELIGIBILITY-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'PLAN NOT YET EFFECTIVE'
+        ENDIF
+        
+        IF WS-ELIGIBILITY-ERROR = 'N'
+            IF CLM-PATINS.TERM-DATE > 0
+                IF CLM-PATINS.TERM-DATE < WS-SERVICE-DATE
+                    SET WS-ELIGIBILITY-ERROR = 'Y'
+                    SET WS-ERROR-REASON = 'PLAN TERMINATED'
+                ENDIF
+            ENDIF
+        ENDIF
+        
+    WHEN NONE
+        SET WS-ELIGIBILITY-ERROR = 'Y'
+        SET WS-ERROR-REASON = 'INSURANCE REC NOT FOUND'
+    ENDFOR
+
+APPLY-BENEFITS.
+    
+*   Check if out-of-pocket maximum reached
+    IF RET-OOP-MET >= RET-OOP-MAX
+*       OOP max reached - plan pays 100%
+        SET CALC-DEDUCT-APPLY  = 0
+        SET CALC-COPAY-APPLY   = 0
+        SET CALC-COINS-APPLY   = 0
+        SET CALC-PATIENT-RESP  = 0
+    ELSE
+        DO CALCULATE-DEDUCTIBLE
+        DO CALCULATE-COPAY
+        DO CALCULATE-COINSURANCE
+        DO APPLY-OOP-LIMIT
+    ENDIF
+
+CALCULATE-DEDUCTIBLE.
+    
+*   Calculate remaining deductible to be met
+    IF RET-DEDUCTIBLE-MET < RET-DEDUCTIBLE
+        SET CALC-DEDUCT-APPLY = RET-DEDUCTIBLE - RET-DEDUCTIBLE-MET
+*       Deductible cannot exceed billed amount
+        IF CALC-DEDUCT-APPLY > CLM-BILLED-AMOUNT
+            SET CALC-DEDUCT-APPLY = CLM-BILLED-AMOUNT
+        ENDIF
+    ELSE
+        SET CALC-DEDUCT-APPLY = 0
+    ENDIF
+
+CALCULATE-COPAY.
+    
+    SET CALC-COPAY-APPLY = RET-COPAY
+
+CALCULATE-COINSURANCE.
+    
+*   Coinsurance on amount after deductible
+    SET CALC-ALLOWED-AMT = CLM-BILLED-AMOUNT - CALC-DEDUCT-APPLY
+    
+    IF CALC-ALLOWED-AMT > 0
+        SET CALC-COINS-APPLY = CALC-ALLOWED-AMT * RET-COINSURANCE-PCT / 100
+    ELSE
+        SET CALC-COINS-APPLY = 0
+    ENDIF
+
+APPLY-OOP-LIMIT.
+    
+*   Calculate total patient responsibility
+    SET CALC-PATIENT-RESP = CALC-DEDUCT-APPLY + CALC-COPAY-APPLY 
+                          + CALC-COINS-APPLY
+    
+*   Check if patient resp would exceed OOP max
+    SET WS-REMAINING-OOP = RET-OOP-MAX - RET-OOP-MET
+    
+    IF CALC-PATIENT-RESP > WS-REMAINING-OOP
+        SET CALC-PATIENT-RESP = WS-REMAINING-OOP
+*       Adjust coinsurance to fit within OOP limit
+        SET CALC-COINS-APPLY = WS-REMAINING-OOP - CALC-DEDUCT-APPLY 
+                             - CALC-COPAY-APPLY
+        IF CALC-COINS-APPLY < 0
+            SET CALC-COINS-APPLY = 0
+        ENDIF
+    ENDIF
+
+SET-RESULTS.
+    
+*   Set step completion indicator
+    SET CTL-STEP-COMPLETED = 20
+    
+*   Check for eligibility errors
+    IF WS-ELIGIBILITY-ERROR = 'Y'
+        SET CTL-PROCESS-FLAG = 'D'
+        SET CTL-ERROR-FLAG   = 'Y'
+        SET OUT-STATUS       = 'DENIED'
+        SET OUT-REASON       = WS-ERROR-REASON
+    ELSE
+        SET CTL-PROCESS-FLAG = ' '
+        SET CTL-ERROR-FLAG   = 'N'
+*       Store calculated amounts
+        SET OUT-DEDUCTIBLE-APPLIED = CALC-DEDUCT-APPLY
+        SET OUT-COPAY-APPLIED      = CALC-COPAY-APPLY
+        SET OUT-COINSURANCE-AMT    = CALC-COINS-APPLY
+    ENDIF

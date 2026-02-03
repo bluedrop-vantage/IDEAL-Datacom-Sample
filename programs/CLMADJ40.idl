@@ -1,0 +1,174 @@
+*********************************************************************
+*    PROGRAM:     CLMADJ40                                          *
+*    DATE:        2025-02-03                                        *
+*    PROGRAMMER:  TRAINING                                          *
+*    REMARKS:     CODING AND CONTRACTUAL RULES PROCESSING           *
+*                 - APPLY PROVIDER CONTRACT RATES AND FEE SCHEDULES *
+*                 - CALCULATE FINAL PAYMENT AMOUNT                  *
+*                 - DETERMINE ALLOWED AMOUNT VS BILLED AMOUNT       *
+*                 RULE: CLAIMS MUST FOLLOW CODING AND CONTRACT TERMS*
+*********************************************************************
+
+RESOURCES
+    DATAVIEW CLM-PROCFEE
+
+PARAMETER CLMPARM SOURCE CLMPARM
+
+WORKING DATA
+
+DEFINE WS-LOCAL
+    FIELD WS-CODING-ERROR       X   1   VALUE 'N'
+    FIELD WS-ERROR-REASON       X  24   VALUE SPACES
+    FIELD WS-PROCEDURE-FOUND    X   1   VALUE 'N'
+    FIELD WS-SERVICE-DATE       N   8   VALUE 0
+    FIELD WS-CONTRACT-RATE      N   9.2 VALUE 0
+    FIELD WS-MAX-ALLOWED        N   9.2 VALUE 0
+    FIELD WS-UNIT-RATE          N   7.2 VALUE 0
+    FIELD WS-CALCULATED-AMT     N   9.2 VALUE 0
+    FIELD WS-ALLOWED-AMOUNT     N   9.2 VALUE 0
+    FIELD WS-PLAN-PAYS          N   9.2 VALUE 0
+
+PROCEDURE
+
+    DO INITIALIZE
+    DO GET-CONTRACT-RATE
+    
+    IF WS-CODING-ERROR = 'N'
+        DO CALCULATE-ALLOWED-AMOUNT
+        DO CALCULATE-PAYMENT
+    ENDIF
+    
+    DO SET-RESULTS
+    
+    RETURN
+
+INITIALIZE.
+    
+    SET WS-CODING-ERROR    = 'N'
+    SET WS-ERROR-REASON    = SPACES
+    SET WS-PROCEDURE-FOUND = 'N'
+    SET WS-SERVICE-DATE    = CLM-SERVICE-DATE
+    SET WS-CONTRACT-RATE   = 0
+    SET WS-MAX-ALLOWED     = 0
+    SET WS-CALCULATED-AMT  = 0
+    SET WS-ALLOWED-AMOUNT  = 0
+    SET WS-PLAN-PAYS       = 0
+
+GET-CONTRACT-RATE.
+    
+*   Search fee schedule for procedure, provider type, plan
+    FOR FIRST CLM-PROCFEE
+        WHERE CLM-PROCFEE.PROCEDURE-CODE = CLM-PROCEDURE-CODE
+          AND CLM-PROCFEE.PROVIDER-TYPE  = CLM-PROVIDER-TYPE
+          AND CLM-PROCFEE.PLAN-CODE      = CLM-PLAN-CODE
+        
+        SET WS-PROCEDURE-FOUND = 'Y'
+        DO VALIDATE-FEE-SCHEDULE
+        
+    WHEN NONE
+*       Try search without provider type (default rate)
+        FOR FIRST CLM-PROCFEE
+            WHERE CLM-PROCFEE.PROCEDURE-CODE = CLM-PROCEDURE-CODE
+              AND CLM-PROCFEE.PROVIDER-TYPE  = '*ALL'
+              AND CLM-PROCFEE.PLAN-CODE      = CLM-PLAN-CODE
+            
+            SET WS-PROCEDURE-FOUND = 'Y'
+            DO VALIDATE-FEE-SCHEDULE
+            
+        WHEN NONE
+            SET WS-CODING-ERROR = 'Y'
+            SET WS-ERROR-REASON = 'INVALID PROCEDURE CODE'
+        ENDFOR
+    ENDFOR
+
+VALIDATE-FEE-SCHEDULE.
+    
+*   Check effective date
+    IF CLM-PROCFEE.EFFECTIVE-DATE > WS-SERVICE-DATE
+        SET WS-CODING-ERROR = 'Y'
+        SET WS-ERROR-REASON = 'FEE SCHEDULE NOT EFFECT'
+    ENDIF
+    
+*   Check expiration date
+    IF WS-CODING-ERROR = 'N'
+        IF CLM-PROCFEE.EXPIRATION-DATE > 0
+            IF CLM-PROCFEE.EXPIRATION-DATE < WS-SERVICE-DATE
+                SET WS-CODING-ERROR = 'Y'
+                SET WS-ERROR-REASON = 'FEE SCHEDULE EXPIRED'
+            ENDIF
+        ENDIF
+    ENDIF
+    
+*   Store contract rates
+    IF WS-CODING-ERROR = 'N'
+        SET WS-CONTRACT-RATE  = CLM-PROCFEE.CONTRACT-RATE
+        SET WS-MAX-ALLOWED    = CLM-PROCFEE.MAX-ALLOWED-AMT
+        SET WS-UNIT-RATE      = CLM-PROCFEE.UNIT-RATE
+        SET RET-CONTRACT-RATE = WS-CONTRACT-RATE
+        SET RET-MAX-ALLOWED   = WS-MAX-ALLOWED
+    ENDIF
+
+CALCULATE-ALLOWED-AMOUNT.
+    
+*   Calculate amount based on units if unit rate exists
+    IF WS-UNIT-RATE > 0 AND CLM-UNITS > 0
+        SET WS-CALCULATED-AMT = WS-UNIT-RATE * CLM-UNITS
+    ELSE
+        SET WS-CALCULATED-AMT = WS-CONTRACT-RATE
+    ENDIF
+    
+*   Determine allowed amount (lesser of billed or contract)
+    IF CLM-BILLED-AMOUNT <= WS-CALCULATED-AMT
+        SET WS-ALLOWED-AMOUNT = CLM-BILLED-AMOUNT
+    ELSE
+        SET WS-ALLOWED-AMOUNT = WS-CALCULATED-AMT
+    ENDIF
+    
+*   Apply maximum allowed limit if specified
+    IF WS-MAX-ALLOWED > 0
+        IF WS-ALLOWED-AMOUNT > WS-MAX-ALLOWED
+            SET WS-ALLOWED-AMOUNT = WS-MAX-ALLOWED
+        ENDIF
+    ENDIF
+    
+*   Store calculated allowed amount
+    SET CALC-ALLOWED-AMT = WS-ALLOWED-AMOUNT
+
+CALCULATE-PAYMENT.
+    
+*   Payment = Allowed - Deductible - Copay - Coinsurance
+    SET WS-PLAN-PAYS = WS-ALLOWED-AMOUNT 
+                     - CALC-DEDUCT-APPLY 
+                     - CALC-COPAY-APPLY 
+                     - CALC-COINS-APPLY
+    
+*   Ensure payment is not negative
+    IF WS-PLAN-PAYS < 0
+        SET WS-PLAN-PAYS = 0
+    ENDIF
+    
+*   Store calculated payment
+    SET CALC-PLAN-PAYS = WS-PLAN-PAYS
+    
+*   Calculate patient responsibility
+    SET CALC-PATIENT-RESP = WS-ALLOWED-AMOUNT - WS-PLAN-PAYS
+
+SET-RESULTS.
+    
+*   Set step completion indicator
+    SET CTL-STEP-COMPLETED = 40
+    
+*   Check for coding errors
+    IF WS-CODING-ERROR = 'Y'
+        SET CTL-PROCESS-FLAG = 'D'
+        SET CTL-ERROR-FLAG   = 'Y'
+        SET OUT-STATUS       = 'DENIED'
+        SET OUT-REASON       = WS-ERROR-REASON
+    ELSE
+*       Claim approved - set paid status
+        SET CTL-PROCESS-FLAG = 'P'
+        SET CTL-ERROR-FLAG   = 'N'
+        SET OUT-STATUS       = 'PAID'
+        SET OUT-REASON       = 'CLAIM APPROVED PAID'
+        SET OUT-PAID-AMOUNT  = CALC-PLAN-PAYS
+    ENDIF

@@ -1,0 +1,49 @@
+//*********************************************************************
+//*  SAMPLE INPUT CLAIMS DATA FOR TESTING                             *
+//*  FILE: CLMINPUT                                                   *
+//*  RECFM=FB, LRECL=200                                              *
+//*********************************************************************
+//*
+//*  RECORD LAYOUT:
+//*  POS   LEN  FIELD                   DESCRIPTION
+//*  ----  ---  ----------------------  ------------------------------
+//*  001   010  CLM-CLAIM-ID            Unique claim identifier
+//*  011   010  CLM-PATIENT-ID          Patient identifier
+//*  021   025  CLM-PATIENT-FNAME       Patient first name
+//*  046   035  CLM-PATIENT-LNAME       Patient last name
+//*  081   010  CLM-PROVIDER-ID         Provider identifier
+//*  091   035  CLM-PROVIDER-NAME       Provider name
+//*  126   005  CLM-PROVIDER-TYPE       Provider type code
+//*  131   008  CLM-SERVICE-DATE        Date of service CCYYMMDD
+//*  139   010  CLM-DIAGNOSIS-CODE      ICD-10 diagnosis code
+//*  149   010  CLM-PROCEDURE-CODE      CPT/HCPCS procedure code
+//*  159   011  CLM-BILLED-AMOUNT       Billed amount (9.2)
+//*  170   003  CLM-UNITS               Number of units
+//*  173   010  CLM-PLAN-CODE           Insurance plan code
+//*  183   015  CLM-AUTH-NUMBER         Prior auth number (if any)
+//*  198   003  CLM-FILLER              Filler
+//*********************************************************************
+//*
+//*  SAMPLE TEST RECORDS:
+//*
+//*  Record 1: Should PASS all validations
+0000000001000000100JOHN                     SMITH                              0000001000ABC MEDICAL CENTER                    PHYS 202501150K59.00    99213     00000150000010PLANBASIC                     SPACES         
+//*
+//*  Record 2: Should FAIL - Missing patient ID
+0000000002          JANE                     DOE                                0000001001XYZ HOSPITAL                          HOSP 20250110J06.9     99214     00000250000010PLANBASIC                     SPACES         
+//*
+//*  Record 3: Should FAIL - Coverage not active
+0000000003000000102ROBERT                   JOHNSON                            0000001002CITY CLINIC                           CLIN 20250115M54.5     99215     00000175000010PLANPREM                      SPACES         
+//*
+//*  Record 4: Should FAIL - Code not allowed
+0000000004000000103MARY                     WILLIAMS                           0000001000ABC MEDICAL CENTER                    PHYS 20250112Z99.99    99213     00000125000010PLANBASIC                     SPACES         
+//*
+//*  Record 5: Should PASS - Has prior authorization
+0000000005000000104DAVID                    BROWN                              0000001003SPECIALTY CARE                        SPEC 20250115G43.909   99204     00000350000020PLANPREM       AUTH000000001  
+//*
+//*  Record 6: Should FAIL - Auth required but not found
+0000000006000000105SARAH                    DAVIS                              0000001003SPECIALTY CARE                        SPEC 20250115G43.909   99204     00000350000020PLANBASIC                     SPACES         
+//*
+//*  Record 7: Should PASS - Out of pocket max reached
+0000000007000000106MICHAEL                  WILSON                             0000001001XYZ HOSPITAL                          HOSP 20250110K59.00    99214     00000200000010PLANPREM                      SPACES         
+//*

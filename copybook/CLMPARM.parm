@@ -1,0 +1,102 @@
+*********************************************************************
+*    PARAMETER:   CLMPARM                                           *
+*    DATE:        2025-02-03                                        *
+*    PROGRAMMER:  TRAINING                                          *
+*    REMARKS:     SHARED PARAMETER BLOCK FOR INTER-PROGRAM          *
+*                 COMMUNICATION - PASSED BETWEEN ALL CLAIMS         *
+*                 ADJUDICATION PROGRAMS                             *
+*********************************************************************
+
+PARAMETER
+
+*-----------------------------------------------------------------------
+*    INPUT CLAIM RECORD FIELDS
+*-----------------------------------------------------------------------
+DEFINE CLM-INPUT-REC
+    FIELD CLM-CLAIM-ID          N  10
+    FIELD CLM-PATIENT-ID        N  10
+    FIELD CLM-PATIENT-FNAME     X  25
+    FIELD CLM-PATIENT-LNAME     X  35
+    FIELD CLM-PROVIDER-ID       N  10
+    FIELD CLM-PROVIDER-NAME     X  35
+    FIELD CLM-PROVIDER-TYPE     X   5
+    FIELD CLM-SERVICE-DATE      N   8
+    FIELD CLM-DIAGNOSIS-CODE    X  10
+    FIELD CLM-PROCEDURE-CODE    X  10
+    FIELD CLM-BILLED-AMOUNT     N   9.2
+    FIELD CLM-UNITS             N   3
+    FIELD CLM-PLAN-CODE         X  10
+    FIELD CLM-AUTH-NUMBER       X  15
+    FIELD CLM-FILLER            X   9
+
+*-----------------------------------------------------------------------
+*    OUTPUT/ADJUDICATION RESULT FIELDS
+*-----------------------------------------------------------------------
+DEFINE CLM-OUTPUT-REC
+    FIELD OUT-CLAIM-ID          N  10
+    FIELD OUT-PATIENT-ID        N  10
+    FIELD OUT-PATIENT-FNAME     X  25
+    FIELD OUT-PATIENT-LNAME     X  35
+    FIELD OUT-PROVIDER-ID       N  10
+    FIELD OUT-PROVIDER-NAME     X  35
+    FIELD OUT-PROVIDER-TYPE     X   5
+    FIELD OUT-SERVICE-DATE      N   8
+    FIELD OUT-DIAGNOSIS-CODE    X  10
+    FIELD OUT-PROCEDURE-CODE    X  10
+    FIELD OUT-BILLED-AMOUNT     N   9.2
+    FIELD OUT-UNITS             N   3
+    FIELD OUT-PLAN-CODE         X  10
+    FIELD OUT-AUTH-NUMBER       X  15
+    FIELD OUT-STATUS            X  10
+    FIELD OUT-REASON            X  24
+    FIELD OUT-PAID-AMOUNT       N   9.2
+    FIELD OUT-DEDUCTIBLE-APPLIED N  7.2
+    FIELD OUT-COPAY-APPLIED     N   5.2
+    FIELD OUT-COINSURANCE-AMT   N   7.2
+    FIELD OUT-FILLER            X  10
+
+*-----------------------------------------------------------------------
+*    CONTROL FLAGS AND WORK FIELDS
+*-----------------------------------------------------------------------
+DEFINE CLM-CONTROL
+    FIELD CTL-PROCESS-FLAG      X   1
+*         SPACE = CONTINUE PROCESSING
+*         'R' = REJECTED - STOP PROCESSING
+*         'P' = PAID - COMPLETE
+*         'D' = DENIED - COMPLETE
+    FIELD CTL-ERROR-FLAG        X   1
+*         'Y' = ERROR OCCURRED
+*         'N' = NO ERROR
+    FIELD CTL-STEP-COMPLETED    N   2
+*         10 = DATA ACCURACY DONE
+*         20 = ELIGIBILITY DONE
+*         30 = MEDICAL NECESSITY DONE
+*         40 = CODING/CONTRACT DONE
+
+*-----------------------------------------------------------------------
+*    RETRIEVED DATA FROM DATASTORES
+*-----------------------------------------------------------------------
+DEFINE CLM-RETRIEVED-DATA
+    FIELD RET-COVERAGE-ACTIVE   X   1
+    FIELD RET-DEDUCTIBLE        N   7.2
+    FIELD RET-DEDUCTIBLE-MET    N   7.2
+    FIELD RET-COPAY             N   5.2
+    FIELD RET-COINSURANCE-PCT   N   3.2
+    FIELD RET-OOP-MAX           N   9.2
+    FIELD RET-OOP-MET           N   9.2
+    FIELD RET-CODE-ALLOWED      X   1
+    FIELD RET-AUTH-REQUIRED     X   1
+    FIELD RET-AUTH-FOUND        X   1
+    FIELD RET-CONTRACT-RATE     N   9.2
+    FIELD RET-MAX-ALLOWED       N   9.2
+
+*-----------------------------------------------------------------------
+*    CALCULATED AMOUNTS
+*-----------------------------------------------------------------------
+DEFINE CLM-CALCULATED
+    FIELD CALC-ALLOWED-AMT      N   9.2
+    FIELD CALC-DEDUCT-APPLY     N   7.2
+    FIELD CALC-COPAY-APPLY      N   5.2
+    FIELD CALC-COINS-APPLY      N   7.2
+    FIELD CALC-PATIENT-RESP     N   9.2
+    FIELD CALC-PLAN-PAYS        N   9.2
